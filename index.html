@@ -174,10 +174,9 @@
     <div class="step-dots" id="stepDots"></div>
 
     <button class="music-btn" id="musicBtn" type="button">🎵 Bật nhạc nhẹ</button>
-    <p class="hint">Chạm vào màn hình hoặc bấm nút để nghe nhạc</p>
+    <p class="hint">Bấm nút để nghe nhạc</p>
 
-    <!-- Nếu anh có file music.mp3 cùng thư mục thì bỏ comment dòng dưới -->
-    <!-- <audio id="bgAudio" src="music.mp3" loop></audio> -->
+    <audio id="bgAudio" src="imissyou.m4a" loop preload="auto"></audio>
   </div>
 
   <script>
@@ -196,7 +195,7 @@
       heartsLayer.appendChild(h);
     }
 
-    // 2. Các dòng chữ của anh hiển thị lần lượt
+    // 2. Các dòng chữ hiển thị lần lượt
     const messages = [
       "Anh không biết gặp em là đúng hay sai...",
       "Nhưng ở cạnh em, anh thấy bình yên, nhẹ nhàng khi thấy nụ cười của em.",
@@ -233,16 +232,19 @@
       renderMessage(next);
     }, 3800);
 
-    // 3. Nhạc nền êm dịu bằng Web Audio API (không cần file ngoài)
-    let audioCtx = null;
+    // 3. Nhạc nền imissyou.m4a + tự fallback nếu lỗi/thiếu file
+    const bgAudio = document.getElementById("bgAudio");
+    const musicBtn = document.getElementById("musicBtn");
     let isPlaying = false;
-    let loopTimer = null;
+    let useSynthFallback = false;
 
+    let audioCtx = null;
+    let loopTimer = null;
     const chords = [
-      [261.63, 329.63, 392.00, 493.88], // Cmaj7
-      [220.00, 261.63, 329.63, 392.00], // Am7
-      [174.61, 220.00, 261.63, 349.23], // Fmaj7
-      [196.00, 246.94, 293.66, 329.63]  // G6
+      [261.63, 329.63, 392.00, 493.88],
+      [220.00, 261.63, 329.63, 392.00],
+      [174.61, 220.00, 261.63, 349.23],
+      [196.00, 246.94, 293.66, 329.63]
     ];
     let chordIdx = 0;
 
@@ -267,9 +269,7 @@
       });
     }
 
-    const musicBtn = document.getElementById("musicBtn");
-
-    async function toggleMusic() {
+    async function startSynth() {
       if (!audioCtx) {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         audioCtx = new AudioContextClass();
@@ -277,21 +277,48 @@
       if (audioCtx.state === "suspended") {
         await audioCtx.resume();
       }
-
-      if (!isPlaying) {
-        isPlaying = true;
-        musicBtn.textContent = "⏸ Tắt nhạc";
+      playSoftChord(chords[chordIdx % chords.length]);
+      chordIdx++;
+      loopTimer = setInterval(() => {
         playSoftChord(chords[chordIdx % chords.length]);
         chordIdx++;
-        loopTimer = setInterval(() => {
-          playSoftChord(chords[chordIdx % chords.length]);
-          chordIdx++;
-        }, 2600);
+      }, 2600);
+    }
+
+    function stopSynth() {
+      clearInterval(loopTimer);
+    }
+
+    async function toggleMusic() {
+      if (!isPlaying) {
+        if (!useSynthFallback && bgAudio) {
+          try {
+            await bgAudio.play();
+            isPlaying = true;
+            musicBtn.textContent = "⏸ Tắt nhạc";
+            return;
+          } catch (err) {
+            useSynthFallback = true;
+          }
+        }
+        await startSynth();
+        isPlaying = true;
+        musicBtn.textContent = "⏸ Tắt nhạc";
       } else {
+        if (bgAudio && !useSynthFallback) {
+          bgAudio.pause();
+        } else {
+          stopSynth();
+        }
         isPlaying = false;
         musicBtn.textContent = "🎵 Bật nhạc nhẹ";
-        clearInterval(loopTimer);
       }
+    }
+
+    if (bgAudio) {
+      bgAudio.addEventListener("error", () => {
+        useSynthFallback = true;
+      });
     }
 
     musicBtn.addEventListener("click", (e) => {
